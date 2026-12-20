@@ -214,10 +214,17 @@ def load_instagram_learning_context():
         lines = []
         for post in posts[:5]:
             caption = re.sub(r"\\s+", " ", str(post.get("caption") or ""))[:100]
+            retention = []
+            if post.get("ig_reels_avg_watch_time") is not None:
+                retention.append(f"o'rtacha ko'rish {post['ig_reels_avg_watch_time']} ms")
+            if post.get("reels_skip_rate") is not None:
+                retention.append(f"3 soniyada o'tkazib yuborish {post['reels_skip_rate']}")
+            retention_text = ", " + ", ".join(retention) if retention else ""
             lines.append(
                 f"- {caption or post.get('id', 'Reels')}: "
                 f"{post.get('views', 'n/a')} ko'rish, "
                 f"{post.get('total_interactions', 'n/a')} o'zaro aloqa"
+                f"{retention_text}"
             )
         return (
             "Oxirgi Reels natijalari (faqat mavjud statistikaga asoslan):\\n"
