@@ -163,7 +163,7 @@ def post_to_instagram_meta(video_path, caption):
     if size <= 0 or size > 1024 * 1024 * 1024:
         raise RuntimeError("Instagram Reels videosi bo'sh yoki 1 GB limitidan katta.")
 
-    print("\\nInstagram Reels Meta API orqali yuborilmoqda...")
+    print("\nInstagram Reels Meta API orqali yuborilmoqda...")
     response = requests.post(
         f"{META_GRAPH_ROOT}/{INSTAGRAM_USER_ID}/media",
         params={
@@ -188,7 +188,7 @@ def post_to_instagram_meta(video_path, caption):
         upload = requests.post(
             upload_uri,
             headers={
-                    "Authorization": f"OAuth {INSTAGRAM_ACCESS_TOKEN}",
+                "Authorization": f"OAuth {INSTAGRAM_ACCESS_TOKEN}",
                 "offset": "0",
                 "file_size": str(size),
                 "Content-Type": "video/mp4",
