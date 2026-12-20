@@ -196,12 +196,45 @@ CATEGORIES = [
 ]
 
 
+def load_instagram_learning_context():
+    """Use recent first-party Instagram insights as a soft signal for future topics."""
+    path = os.path.join(OUT, "instagram_insights.json")
+    if not os.path.exists(path):
+        return "Instagram statistikasi hali mavjud emas. Auditoriya haqidagi taxminlarni fakt deb ko'rsatma."
+
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            report = json.load(f)
+        posts = report.get("media", [])
+        posts = [p for p in posts if isinstance(p, dict)]
+        posts.sort(key=lambda p: (p.get("views") or 0, p.get("total_interactions") or 0), reverse=True)
+        if not posts:
+            return "Instagram statistikasi hali yetarli emas. Turli mavzu va uslublarni sinab ko'r."
+
+        lines = []
+        for post in posts[:5]:
+            caption = re.sub(r"\\s+", " ", str(post.get("caption") or ""))[:100]
+            lines.append(
+                f"- {caption or post.get('id', 'Reels')}: "
+                f"{post.get('views', 'n/a')} ko'rish, "
+                f"{post.get('total_interactions', 'n/a')} o'zaro aloqa"
+            )
+        return (
+            "Oxirgi Reels natijalari (faqat mavjud statistikaga asoslan):\\n"
+            + "\\n".join(lines)
+            + "\\nBu ma'lumotni yumshoq signal sifatida ishlat: oz sonli videodan qat'iy xulosa chiqarma."
+        )
+    except (OSError, ValueError, TypeError):
+        return "Instagram statistikasi o'qilmadi. Statistikaga tayanmasdan yangi mavzular tanla."
+
+
 def build_prompt():
     previous = load_used_topics()
 
-    previous_text = "\n".join(
+    previous_text = "\\n".join(
         f"- {x}" for x in previous[-30:]
     )
+    insights_text = load_instagram_learning_context()
 
     category = random.choice(CATEGORIES)
 
@@ -212,6 +245,20 @@ Matnni diktor ovozda o'qiydi, shuning uchun u og'zaki nutqqa mos bo'lsin.
 AUDITORIYA:
 O'zbek tilida gaplashadigan oddiy, keng ommaviy auditoriya.
 "Voy, rostdanmi?" deb hayratlanadigan narsalarni yaxshi ko'radi.
+
+AUDITORIYA STATISTIKASI:
+{insights_text}
+
+TOMOSHABINNI USHLAB QOLISH QOIDALARI:
+- Dastlabki 1-2 soniyada aniq savol, qarama-qarshilik yoki kutilmagan fakt ber.
+- Birinchi jumla videoning eng qiziq joyini va'da qilsin, lekin yolg'on shov-shuv bo'lmasin.
+- Har 5-7 soniyada yangi fakt, taqqoslash yoki kichik burilish bo'lsin.
+- Har bir jumla keyingi jumlaga tabiiy qiziqish uyg'otsin.
+- Keraksiz kirish, salomlashish va "bugun sizga aytaman" kabi cho'zishlarni ishlatma.
+- Mavzu inson hayotiga yaqin bo'lsin: kundalik odat, miya, xotira, pul, texnologiya, tabiat yoki tarix.
+- Yakunda bitta esda qoladigan xulosa yoki izoh yozishga undaydigan savol ber.
+- Statistikada yaxshi natija ko'rsatgan mavzularni takrorlamasdan, ularga yaqin yangi burchak top.
+- Ko'rishlar soni kam bo'lsa, statistikadan qat'iy xulosa chiqarmagin.
 
 BUGUNGI KATEGORIYA:
 {category}
