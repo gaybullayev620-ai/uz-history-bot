@@ -17,6 +17,13 @@ API_BASE = "https://api.upload-post.com/api"
 UPLOAD_POST_KEY = os.getenv("UPLOAD_POST_API_KEY")
 UPLOAD_POST_USER = os.getenv("UPLOAD_POST_USER") or "default"
 
+# Meta Unified Login / Instagram API credentials. When both are present,
+# publish directly through Meta; Upload-Post remains a fallback option.
+INSTAGRAM_USER_ID = (os.getenv("INSTAGRAM_USER_ID") or "").strip()
+INSTAGRAM_ACCESS_TOKEN = (os.getenv("INSTAGRAM_ACCESS_TOKEN") or "").strip()
+META_GRAPH_API_VERSION = (os.getenv("META_GRAPH_API_VERSION") or "v26.0").strip()
+META_GRAPH_ROOT = f"https://graph.facebook.com/{META_GRAPH_API_VERSION}"
+
 HASHTAGS = "#faktlar #bilim #qiziqarli #reels"
 
 UPLOAD_TRIES = 3
@@ -129,7 +136,122 @@ def _send_video(video_path, form, request_id):
         )
 
 
+def _meta_headers():
+    return {"Authorization": f"Bearer {INSTAGRAM_ACCESS_TOKEN}"}
+
+
+def _meta_check(response, action):
+    try:
+        body = response.json()
+    except ValueError:
+        body = {}
+    if not response.ok or "error" in body:
+        error = body.get("error") or {}
+        message = error.get("message") or response.text[:300] or f"HTTP {response.status_code}"
+        raise RuntimeError(f"Meta API ({action}) xatosi: {message}")
+    return body
+
+
+def post_to_instagram_meta(video_path, caption):
+    """Publish a Reel using the official Meta resumable-upload flow."""
+    if not INSTAGRAM_USER_ID or not INSTAGRAM_ACCESS_TOKEN:
+        raise RuntimeError("INSTAGRAM_USER_ID yoki INSTAGRAM_ACCESS_TOKEN sozlanmagan.")
+    if not os.path.exists(video_path):
+        raise RuntimeError(f"Video topilmadi: {video_path}")
+
+    size = os.path.getsize(video_path)
+    if size <= 0 or size > 1024 * 1024 * 1024:
+        raise RuntimeError("Instagram Reels videosi bo'sh yoki 1 GB limitidan katta.")
+
+    print("\\nInstagram Reels Meta API orqali yuborilmoqda...")
+    response = requests.post(
+        f"{META_GRAPH_ROOT}/{INSTAGRAM_USER_ID}/media",
+        params={
+            "media_type": "REELS",
+            "upload_type": "resumable",
+            "caption": caption,
+            "share_to_feed": "true",
+        },
+        headers=_meta_headers(),
+        timeout=(20, 60),
+    )
+    container = _meta_check(response, "container yaratish")
+    container_id = str(container.get("id") or "")
+    if not container_id:
+        raise RuntimeError("Meta API container ID qaytarmadi.")
+
+    upload_uri = container.get("uri") or (
+        f"https://rupload.facebook.com/ig-api-upload/"
+        f"{META_GRAPH_API_VERSION}/{container_id}"
+    )
+    with open(video_path, "rb") as video_file:
+        upload = requests.post(
+            upload_uri,
+            headers={
+                **_meta_headers(),
+                "offset": "0",
+                "file_size": str(size),
+                "Content-Type": "video/mp4",
+            },
+            data=video_file,
+            timeout=(30, 900),
+        )
+    _meta_check(upload, "videoni yuklash")
+
+    deadline = time.time() + 300
+    while time.time() < deadline:
+        time.sleep(5)
+        status_response = requests.get(
+            f"{META_GRAPH_ROOT}/{container_id}",
+            params={"fields": "status_code,status"},
+            headers=_meta_headers(),
+            timeout=(20, 45),
+        )
+        status_data = _meta_check(status_response, "video holatini tekshirish")
+        status = str(status_data.get("status_code") or "").upper()
+        print(f"Instagram video holati: {status or 'PROCESSING'}")
+        if status in ("FINISHED", "PUBLISHED"):
+            break
+        if status in ("ERROR", "EXPIRED"):
+            raise RuntimeError(f"Instagram videoni qayta ishlay olmadi: {status_data.get('status') or status}")
+    else:
+        raise RuntimeError("Instagram video qayta ishlashni 5 daqiqada tugatmadi; post qilinmadi.")
+
+    publish_response = requests.post(
+        f"{META_GRAPH_ROOT}/{INSTAGRAM_USER_ID}/media_publish",
+        params={"creation_id": container_id},
+        headers=_meta_headers(),
+        timeout=(20, 60),
+    )
+    published = _meta_check(publish_response, "Reels joylash")
+    media_id = str(published.get("id") or "")
+    permalink = ""
+    if media_id:
+        try:
+            link_response = requests.get(
+                f"{META_GRAPH_ROOT}/{media_id}",
+                params={"fields": "permalink"},
+                headers=_meta_headers(),
+                timeout=(15, 30),
+            )
+            if link_response.ok:
+                permalink = link_response.json().get("permalink") or ""
+        except requests.RequestException:
+            pass
+
+    print("Instagram: Reel Meta API orqali joylandi.")
+    if permalink:
+        print("Post havolasi:", permalink)
+    return True
+
+
 def post_to_instagram(video_path, data):
+    # Prefer the official API when the Meta credentials are configured.
+    # Do not silently retry through a relay after an uncertain Meta result:
+    # that could publish the same Reel twice.
+    if INSTAGRAM_USER_ID and INSTAGRAM_ACCESS_TOKEN:
+        return post_to_instagram_meta(video_path, make_caption(data))
+
     if not UPLOAD_POST_KEY:
         print(
             "UPLOAD_POST_API_KEY yo'q. "
