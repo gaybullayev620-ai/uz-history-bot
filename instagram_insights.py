@@ -71,7 +71,10 @@ def metric_value(body: dict[str, Any]) -> Any:
 def fetch_media_insights(media_id: str) -> dict[str, Any]:
     # Request supported metrics together first. If Meta rejects one metric,
     # retry individually so the remaining metrics are still collected.
-    metrics = ["views", "reach", "saved", "shares", "total_interactions"]
+    metrics = [
+        "views", "reach", "saved", "shares", "total_interactions",
+        "ig_reels_avg_watch_time", "reels_skip_rate",
+    ]
     result: dict[str, Any] = {}
     try:
         body = api_get(f"{media_id}/insights", {"metric": ",".join(metrics)})
