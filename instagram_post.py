@@ -188,7 +188,7 @@ def post_to_instagram_meta(video_path, caption):
         upload = requests.post(
             upload_uri,
             headers={
-                **_meta_headers(),
+                    "Authorization": f"OAuth {INSTAGRAM_ACCESS_TOKEN}",
                 "offset": "0",
                 "file_size": str(size),
                 "Content-Type": "video/mp4",
