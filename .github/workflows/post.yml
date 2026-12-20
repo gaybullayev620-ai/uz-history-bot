@@ -57,8 +57,14 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          META_GRAPH_API_VERSION: ${{ vars.META_GRAPH_API_VERSION }}
         run: |
+          python -m py_compile main.py instagram_post.py instagram_insights.py
+          python instagram_insights.py
           python main.py
+          python instagram_insights.py
       # 5b. Ishlatilgan mavzularni saqlash
       - name: Save used topics
         if: always()
@@ -78,5 +84,6 @@ jobs:
             output/reels.mp4
             output/sources.txt
             output/script.json
+            output/instagram_insights.json
           if-no-files-found: warn
           retention-days: 7
